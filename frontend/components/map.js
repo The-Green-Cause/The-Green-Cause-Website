@@ -1,4 +1,4 @@
-import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Popup, CircleMarker} from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import Papa from "papaparse";
@@ -43,43 +43,60 @@ function getMarkerPosition(event, index, events) {
   ];
 }
 
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl:
-    "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png",
-  iconUrl:
-    "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png",
-  shadowUrl:
-    "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
-});
+const CHAPTER_COLORS = [
+  "#E63946", // Red
+  "#457B9D", // Blue
+  "#2A9D8F", // Teal
+  "#F4A261", // Orange
+  "#8E6CBB", // Purple
+  "#588157", // Green
+  "#E76F51", // Coral
+  "#D4A017", // Gold
+  "#6D597A", // Mauve
+  "#277DA1", // Deep blue
+];
+
+const CHAPTERS = [
+  { name: "The Green Cause Team", color: "#38761d", url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQqm2DHvvIdm6G7CkPTPa7pTVe-AD4TSzzbaSg7R_GYewAtNPFf1j4Hz3KJqehhytUouDu3_3RidPJ9/pub?gid=1780869706&single=true&output=csv"},
+  { name: "Uganda Team", color: "#cfe2f3", url: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQqm2DHvvIdm6G7CkPTPa7pTVe-AD4TSzzbaSg7R_GYewAtNPFf1j4Hz3KJqehhytUouDu3_3RidPJ9/pub?gid=211544386&single=true&output=csv"}
+  
+];
+
+function getPinIcon(color) {
+  return L.divIcon({
+    className: "",
+    html: `<svg width="28" height="40" viewBox="0 0 28 40">
+      <path d="M14 1C6.8 1 1 6.8 1 14c0 9.5 13 25 13 25s13-15.5 13-25C27 6.8 21.2 1 14 1z"
+        fill="${color}" stroke="white" stroke-width="2"/>
+      <circle cx="14" cy="14" r="5" fill="white"/>
+    </svg>`,
+    iconSize: [28, 40],
+    iconAnchor: [14, 39],
+    popupAnchor: [0, -36],
+  });
+}
 
 export default function Map() {
   const [events, setEvents] = useState([]);
 
   useEffect(() => {
-    fetch("/data/greenCauseTeamEvents.csv")
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error("Could not greenCauseTeamEvents.csv");
-        }
-
-        return response.text();
-      })
-      .then((csv) => {
-        Papa.parse(csv, {
+    Promise.all(
+      CHAPTERS.map(async (chapter, i) => {
+        const response = await fetch(chapter.url);
+        if (!response.ok) throw new Error(`Could not load ${chapter.name}`);
+        const { data } = Papa.parse(await response.text(), {
           header: true,
           skipEmptyLines: true,
-
-          complete: (results) => {
-            console.log("CSV data:", results.data);
-            console.log("Number of events:", results.data.length);
-
-            setEvents(results.data);
-          },
         });
+        return data.map((event) => ({
+          ...event,
+          Chapter: chapter.name,
+          color: chapter.color,
+        }));
       })
-      .catch((error) => {
-        console.error("Error loading events:", error);
-      });
+    )
+    .then((results) => setEvents(results.flat()))
+    .catch((error) => console.error("Error loading events:", error));
   }, []);
 
   return (
@@ -97,10 +114,7 @@ export default function Map() {
         const latitude = Number(event.Latitude);
         const longitude = Number(event.Longitude);
 
-        if (
-          !Number.isFinite(latitude) ||
-          !Number.isFinite(longitude)
-        ) {
+        if (!event.Latitude || !event.Longitude) {
           return null;
         }
 
@@ -108,16 +122,12 @@ export default function Map() {
           <Marker
             key={`${event["Event Name"]}-${index}`}
             position={getMarkerPosition(event, index, events)}
+            icon={getPinIcon(event.color)}
+
           >
             <Popup>
               <div style={{ width: "300px" }}>
-                <h3
-                  style={{
-                    fontSize: "20px",
-                    fontWeight: "bold",
-                    marginBottom: "10px",
-                  }}
-                >
+                <h3 style={{fontSize: "20px", fontWeight: "bold", marginBottom: "10px",}} >
                   {event["Event Name"]}
                 </h3>
 
@@ -133,13 +143,7 @@ export default function Map() {
                   <strong>Attendees:</strong> {event["# of Attendees"]}
                 </p>
 
-                <p
-                  style={{
-                    marginTop: "12px",
-                    marginBottom: "6px",
-                    fontWeight: "bold",
-                  }}
-                >
+                <p style={{marginTop: "12px", marginBottom: "6px", fontWeight: "bold"}}>
                   Summary
                 </p>
 
